@@ -9,11 +9,25 @@ const useAuth = () => useContext(AuthContext)
 const statusLabels = { APPLIED:'Applied', INTERVIEW:'Interview', OFFER:'Offer', REJECTED:'Rejected', WITHDRAWN:'Withdrawn' }
 const statusClass = s => `status status-${String(s).toLowerCase()}`
 const dateText = value => value ? new Date(`${value}T00:00:00`).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}) : '—'
+function readStoredToken(){
+ const value=localStorage.getItem('careertrack_token')
+ return value&&value!=='undefined'&&value!=='null'?value:null
+}
 function App(){
  const [user,setUser] = useState(()=>{try{return JSON.parse(localStorage.getItem('careertrack_user'))}catch{return null}})
- const [token,setToken] = useState(()=>localStorage.getItem('careertrack_token'))
- const login = data => {localStorage.setItem('careertrack_token',data.token);localStorage.setItem('careertrack_user',JSON.stringify({name:data.name,email:data.email}));setToken(data.token);setUser({name:data.name,email:data.email})}
+ const [token,setToken] = useState(readStoredToken)
+ const login = data => {if(!data?.token)throw new Error('Authentication token missing from server response.');localStorage.setItem('careertrack_token',data.token);localStorage.setItem('careertrack_user',JSON.stringify({name:data.name,email:data.email}));setToken(data.token);setUser({name:data.name,email:data.email})}
  const logout = () => {localStorage.removeItem('careertrack_token');localStorage.removeItem('careertrack_user');setToken(null);setUser(null)}
+ useEffect(()=>{
+  const onUnauthorized=()=>{setToken(null);setUser(null)}
+  const onStorage=()=>{
+   setToken(readStoredToken())
+   try{setUser(JSON.parse(localStorage.getItem('careertrack_user')))}catch{setUser(null)}
+  }
+  window.addEventListener('careertrack:unauthorized',onUnauthorized)
+  window.addEventListener('storage',onStorage)
+  return ()=>{window.removeEventListener('careertrack:unauthorized',onUnauthorized);window.removeEventListener('storage',onStorage)}
+ },[])
  return <AuthContext.Provider value={{user,token,login,logout}}><Routes><Route path="/login" element={token?<Navigate to="/" replace/>:<AuthPage mode="login"/>}/><Route path="/register" element={token?<Navigate to="/" replace/>:<AuthPage mode="register"/>}/><Route path="/*" element={token?<Shell/>:<Navigate to="/login" replace/>}/></Routes></AuthContext.Provider>
 }
 function AuthPage({mode}){
